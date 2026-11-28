@@ -76,6 +76,21 @@ A release's files (the program and the web builder's payload, no game data)
 are made by `tools/build_web_payload.py`; CI publishes them when a version is
 tagged.
 
+## Renegade Platinum (and similar ROM hacks)
+
+CLI only (see [`docs/ROM_HACKS.md`](../docs/ROM_HACKS.md)):
+
+```sh
+python builder/build_hack.py \
+  --rom /path/to/platinum.nds \
+  --patch-dir /path/to/RenegadePlatinum/
+# → out/hacks/renegade/  (own save under hacks/renegade/game.sav on the SD)
+```
+
+Needs `xdelta3` and `ndspy`. Each patch stack gets its own `--id` / folder so
+saves never clash. The pack keeps the **clean** ROM's SHA-1 and embeds
+ARM9/overlays so the game can lift Fairy type, shops, TMs, etc.
+
 ## Tests
 
 ```sh

@@ -86,6 +86,11 @@ ported.
    sdmc:/3ds/pokeplatinum.3dsx                 (anywhere the Homebrew Launcher looks)
    ```
 
+   For **Renegade / other hacks**, run `python builder/build_hack.py` and copy
+   `out/hacks/<id>/` to `sdmc:/3ds/pokeplatinum/hacks/<id>/`, then put `<id>`
+   in `game.txt` (each id has its own `game.sav`). See
+   [`docs/ROM_HACKS.md`](../../docs/ROM_HACKS.md).
+
    The game saves to `sdmc:/3ds/pokeplatinum/platinum.sav`, made on the
    first run. It's a raw 512 KB save, the same as emulators keep: you can
    copy your cartridge's save there (or take it out to an emulator).

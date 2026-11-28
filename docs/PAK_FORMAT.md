@@ -49,8 +49,12 @@ no NitroFS file has (the ROM's are below 0x10000):
 |---|---|---|
 | `0x10000000` | the follower Pokémon's sprites (HeartGold and SoulSilver's, downloaded and checked on the player's computer; optional) | `builder/followers.py` (layout in `make_bundle`), `pack.py --followers`, the web builder |
 | `0x10000001` | the follower's Poké Balls (each kind, open facing north and closed the other ways, made from the ROM's battle ball sprites carved two rows and columns smaller, the closed one in a round outline; version 2) and its emote bubbles (the builder's own drawings); with the follower sprites | `builder/ball_sprites.py` (layout in its docstring), `pack.py --followers`, the web builder |
+| `0x10000002` | ARM9 / overlay code for ROM-hack lifts (`PRCD` bundle: arm9, arm9ovt, overlays 16/21/73). Optional; without it, in-code tables stay vanilla | `builder/rom_code.py`, `builder/build_hack.py`, `pack.py --rom-code` |
 
-A pack without them is complete: the game goes on without what they add.
+A pack without them is complete: the game goes on without what they add. For
+Renegade Platinum, `rom_sha1` in the header is still the **clean** USA dump
+the player patched (so the runtime SHA-1 check passes); NitroFS bytes and the
+`PRCD` own-file come from the patched image. See [`docs/ROM_HACKS.md`](ROM_HACKS.md).
 
 ## Compatibility checks
 

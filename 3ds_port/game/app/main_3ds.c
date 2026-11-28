@@ -917,15 +917,141 @@ static void StopGpu(void)
 }
 
 #define DATA_DIR      "sdmc:/3ds/pokeplatinum"
-#define PAK_PATH      DATA_DIR "/platinum3ds.pak"
-#define MANIFEST_PATH DATA_DIR "/manifest.json"
+#define GAME_CFG_PATH DATA_DIR "/game.txt"
+#define PAK_PATH_VANILLA      DATA_DIR "/platinum3ds.pak"
+#define MANIFEST_PATH_VANILLA DATA_DIR "/manifest.json"
+#define SAVE_PATH_VANILLA     DATA_DIR "/platinum.sav"
+/* Legacy flat Renegade layout from the first hack build (still accepted). */
+#define PAK_PATH_RENEGADE_LEGACY      DATA_DIR "/renegade3ds.pak"
+#define MANIFEST_PATH_RENEGADE_LEGACY DATA_DIR "/renegade_manifest.json"
+#define SAVE_PATH_RENEGADE_LEGACY     DATA_DIR "/renegade.sav"
 #define LOG_PATH      DATA_DIR "/log.txt"
 /* The session before's log, kept as the game starts again: a log asked for
  * after a test is often sent once the game's been started again, and
  * log.txt then holds only the new start (2026-11-06: the Cycling Road ride's
  * and Route 207's log written over by a 46-second session). */
 #define LOG_PREV_PATH DATA_DIR "/log_prev.txt"
-#define SAVE_PATH     DATA_DIR "/platinum.sav"
+
+/* Each ROM-hack build gets hacks/<id>/game.pak + game.sav (docs/ROM_HACKS.md).
+ * game.txt holds "platinum" (or is missing) for vanilla, or the hack id. */
+#define HACK_SLUG_MAX  48
+#define HACK_PATH_MAX  192
+
+static int sHackGame;
+static char sHackSlug[HACK_SLUG_MAX];
+static char sPakPathBuf[HACK_PATH_MAX];
+static char sManifestPathBuf[HACK_PATH_MAX];
+static char sSavePathBuf[HACK_PATH_MAX];
+static char sHackDirBuf[HACK_PATH_MAX];
+static const char *sPakPath = PAK_PATH_VANILLA;
+static const char *sManifestPath = MANIFEST_PATH_VANILLA;
+static const char *sSavePath = SAVE_PATH_VANILLA;
+
+static int HackSlugOk(const char *slug)
+{
+    size_t i, n;
+    if (slug == NULL) {
+        return 0;
+    }
+    n = strlen(slug);
+    if (n == 0 || n >= HACK_SLUG_MAX) {
+        return 0;
+    }
+    if (strcmp(slug, ".") == 0 || strcmp(slug, "..") == 0) {
+        return 0;
+    }
+    for (i = 0; i < n; i++) {
+        char c = slug[i];
+        if ((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '-' || c == '_') {
+            continue;
+        }
+        if (c >= 'A' && c <= 'Z') {
+            continue;
+        }
+        return 0;
+    }
+    return 1;
+}
+
+static void SetVanillaPaths(void)
+{
+    sHackGame = 0;
+    sHackSlug[0] = '\0';
+    sPakPath = PAK_PATH_VANILLA;
+    sManifestPath = MANIFEST_PATH_VANILLA;
+    sSavePath = SAVE_PATH_VANILLA;
+}
+
+static void SetHackPaths(const char *slug)
+{
+    size_t i;
+    char lower[HACK_SLUG_MAX];
+
+    for (i = 0; slug[i] != '\0' && i < HACK_SLUG_MAX - 1; i++) {
+        char c = slug[i];
+        if (c >= 'A' && c <= 'Z') {
+            c = (char)(c - 'A' + 'a');
+        }
+        lower[i] = c;
+    }
+    lower[i] = '\0';
+    if (!HackSlugOk(lower)) {
+        SetVanillaPaths();
+        return;
+    }
+    snprintf(sHackSlug, sizeof(sHackSlug), "%s", lower);
+    snprintf(sHackDirBuf, sizeof(sHackDirBuf), DATA_DIR "/hacks/%s", sHackSlug);
+    snprintf(sPakPathBuf, sizeof(sPakPathBuf), "%s/game.pak", sHackDirBuf);
+    snprintf(sManifestPathBuf, sizeof(sManifestPathBuf), "%s/manifest.json", sHackDirBuf);
+    snprintf(sSavePathBuf, sizeof(sSavePathBuf), "%s/game.sav", sHackDirBuf);
+    sHackGame = 1;
+    sPakPath = sPakPathBuf;
+    sManifestPath = sManifestPathBuf;
+    sSavePath = sSavePathBuf;
+}
+
+static int FileReadable(const char *path)
+{
+    FILE *f = fopen(path, "rb");
+    if (f == NULL) {
+        return 0;
+    }
+    fclose(f);
+    return 1;
+}
+
+static void ReadGameChoice(void)
+{
+    FILE *f;
+    char line[HACK_SLUG_MAX + 16];
+
+    SetVanillaPaths();
+    f = fopen(GAME_CFG_PATH, "r");
+    if (f == NULL) {
+        return;
+    }
+    if (fgets(line, sizeof(line), f) != NULL) {
+        size_t n = strlen(line);
+        while (n > 0 && (line[n - 1] == '\n' || line[n - 1] == '\r' || line[n - 1] == ' ')) {
+            line[--n] = '\0';
+        }
+        if (n == 0 || strcmp(line, "platinum") == 0 || strcmp(line, "vanilla") == 0) {
+            SetVanillaPaths();
+        } else if (strcmp(line, "renegade") == 0 || strcmp(line, "Renegade") == 0
+                   || strcmp(line, "renegade platinum") == 0) {
+            /* Prefer hacks/renegade/; fall back to the first flat layout. */
+            SetHackPaths("renegade");
+            if (!FileReadable(sPakPath) && FileReadable(PAK_PATH_RENEGADE_LEGACY)) {
+                sPakPath = PAK_PATH_RENEGADE_LEGACY;
+                sManifestPath = MANIFEST_PATH_RENEGADE_LEGACY;
+                sSavePath = SAVE_PATH_RENEGADE_LEGACY;
+            }
+        } else {
+            SetHackPaths(line);
+        }
+    }
+    fclose(f);
+}
 /* The options page's settings (nitro_port_options.h). */
 #define OPTIONS_PATH  DATA_DIR "/options.txt"
 /* A setting changed on the options page (the game's thread): the ones
@@ -3405,21 +3531,35 @@ int main(int argc, char **argv)
 
     mkdir("sdmc:/3ds", 0777);
     mkdir(DATA_DIR, 0777);
+    mkdir(DATA_DIR "/hacks", 0777);
     remove(LOG_PREV_PATH);
     rename(LOG_PATH, LOG_PREV_PATH);
     sLog = fopen(LOG_PATH, "w");
     StartLogThread();
 
-    error = Platinum_OpenPak(PAK_PATH, MANIFEST_PATH);
+    ReadGameChoice();
+    if (sHackGame) {
+        mkdir(sHackDirBuf, 0777);
+        NitroPort_Log("Game: hack id '%s' (%s)", sHackSlug, sPakPath);
+    }
+
+    error = Platinum_OpenPak(sPakPath, sManifestPath);
     if (error != NULL) {
         ShowLogNow();
         NitroPort_Log("Can't start: %s.", error);
-        NitroPort_Log("Put platinum3ds.pak and manifest.json (made with the builder "
-                      "from your own cartridge) in " DATA_DIR "/.");
+        if (sHackGame) {
+            NitroPort_Log("Put game.pak and manifest.json from builder/build_hack.py in "
+                          "%s/, and put '%s' in " GAME_CFG_PATH ", "
+                          "or put 'platinum' there for the vanilla pack.",
+                          sHackDirBuf, sHackSlug);
+        } else {
+            NitroPort_Log("Put platinum3ds.pak and manifest.json (made with the builder "
+                          "from your own cartridge) in " DATA_DIR "/.");
+        }
         WaitForStart();
     } else {
         ReadProfile(&sSettings);
-        sSettings.savePath = SAVE_PATH;
+        sSettings.savePath = sSavePath;
         svcGetThreadPriority(&priority, CUR_THREAD_HANDLE);
         {
             bool isNew3ds = false;
