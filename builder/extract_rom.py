@@ -92,17 +92,42 @@ def parse_nitrofs(data: bytes) -> list[dict]:
     return result
 
 
-def manifest_text(rom_sha1: str, entries: list[dict]) -> str:
-    """manifest.json's text: the ROM's SHA-1 and each file's ID, path and size."""
-    files = [{"id": e["id"], "path": e["path"], "size": e["size"]} for e in entries]
-    return json.dumps({"rom_sha1": rom_sha1, "files": files}, indent=2) + "\n"
+def manifest_text(rom_sha1: str, entries: list[dict], *,
+                  patched_sha1: str | None = None,
+                  patch_name: str | None = None) -> str:
+    """manifest.json: legal-base SHA-1, optional hack metadata, file index."""
+    body: dict = {"rom_sha1": rom_sha1,
+                  "files": [{"id": e["id"], "path": e["path"], "size": e["size"]}
+                            for e in entries]}
+    if patched_sha1 is not None:
+        body["patched"] = True
+        body["patched_sha1"] = patched_sha1
+    if patch_name:
+        body["patch_name"] = patch_name
+    return json.dumps(body, indent=2) + "\n"
 
 
-def extract(rom: Path, output: Path, *, verify: bool = True) -> list[dict]:
+def extract(rom: Path, output: Path, *, verify: bool = True,
+            base_sha1: str | None = None,
+            patch_name: str | None = None,
+            write_code: bool = False) -> list[dict]:
+    """Extract NitroFS. `rom_sha1` in the manifest is the legal base dump.
+
+    For a Renegade-patched image: pass verify=False and base_sha1= the
+    vanilla SHA-1 that was patched; the packer then still accepts the pack.
+    """
     data = rom.read_bytes()
-    rom_sha1 = hashlib.sha1(data).hexdigest()
-    if verify and rom_sha1 not in verify_rom.SUPPORTED:
+    image_sha1 = hashlib.sha1(data).hexdigest()
+    if verify and image_sha1 not in verify_rom.SUPPORTED:
         raise ValueError("Unsupported ROM: run builder/verify_rom.py first")
+    if base_sha1 is not None:
+        if base_sha1 not in verify_rom.SUPPORTED:
+            raise ValueError("base_sha1 must be a supported clean USA Platinum dump")
+        rom_sha1 = base_sha1
+        patched_sha1 = image_sha1 if image_sha1 != base_sha1 else None
+    else:
+        rom_sha1 = image_sha1
+        patched_sha1 = None
     entries = parse_nitrofs(data)  # Validate all metadata before writing.
     output = output.resolve()
     if output == rom.resolve() or output in rom.resolve().parents:
@@ -119,7 +144,16 @@ def extract(rom: Path, output: Path, *, verify: bool = True) -> list[dict]:
     manifest = [{"id": e["id"], "path": e["path"], "size": e["size"]}
                 for e in entries]
     output.mkdir(parents=True, exist_ok=True)
-    (output / "manifest.json").write_text(manifest_text(rom_sha1, entries), encoding="utf-8")
+    (output / "manifest.json").write_text(
+        manifest_text(rom_sha1, entries, patched_sha1=patched_sha1, patch_name=patch_name),
+        encoding="utf-8")
+    if write_code:
+        try:
+            from . import rom_code
+        except ImportError:
+            import rom_code
+        bundle = rom_code.make_bundle(rom_code.extract(rom))
+        (output / "rom_code.bin").write_bytes(bundle)
     return manifest
 
 
@@ -127,9 +161,18 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("rom", type=Path, help="Your own verified Platinum .nds")
     parser.add_argument("-o", "--output", type=Path, default=Path("data_pack"))
+    parser.add_argument("--no-verify", action="store_true",
+                        help="Allow a patched image (use with --base-sha1)")
+    parser.add_argument("--base-sha1",
+                        help="SHA-1 of the clean ROM that was patched (stored in the pack)")
+    parser.add_argument("--patch-name", help="Label stored in manifest.json (e.g. Renegade Platinum)")
+    parser.add_argument("--code", action="store_true",
+                        help="Also write rom_code.bin (ARM9/overlays for rom_patches)")
     args = parser.parse_args()
     try:
-        files = extract(args.rom, args.output)
+        files = extract(args.rom, args.output, verify=not args.no_verify,
+                        base_sha1=args.base_sha1, patch_name=args.patch_name,
+                        write_code=args.code)
     except (OSError, ValueError, UnicodeError) as exc:
         parser.exit(1, f"Extraction failed: {exc}\n")
     print(f"Extracted {len(files)} files to {args.output}")

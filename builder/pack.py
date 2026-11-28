@@ -274,6 +274,8 @@ def main() -> int:
     rom.add_argument("--rom-sha1", help="40-character SHA-1 of the verified source ROM")
     parser.add_argument("--followers", type=Path,
                         help="the follower sprites (builder/followers.py's file), if you have them")
+    parser.add_argument("--rom-code", type=Path,
+                        help="PRCD bundle (builder/rom_code.py) for Renegade-style code lifts")
     args = parser.parse_args()
     try:
         try:
@@ -300,6 +302,19 @@ def main() -> int:
                 extra.append((ball_sprites.PAK_ID, ball_sprites.make_file(narc)))
             except (OSError, ball_sprites.BallSpritesError) as exc:   # (the item ball instead)
                 print(f"No Poke Ball sprites for the follower: {exc}", file=sys.stderr)
+        code_path = args.rom_code
+        if code_path is None:
+            auto = args.data_pack / "rom_code.bin"
+            if auto.is_file():
+                code_path = auto
+        if code_path is not None:
+            try:
+                from . import rom_code
+            except ImportError:
+                import rom_code
+            code = code_path.read_bytes()
+            rom_code.parse_bundle(code)  # validate
+            extra.append((rom_code.PAK_ID, code))
         pack(args.data_pack, args.output, build_id=args.build_id, rom_sha1=sha1,
              supported=verify_rom.SUPPORTED, extra=extra)
     except (OSError, ValueError, UnicodeError) as exc:

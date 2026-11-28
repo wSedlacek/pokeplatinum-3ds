@@ -22,6 +22,7 @@
   <a href="#features">Features</a> &nbsp;·&nbsp;
   <a href="#status">Status</a> &nbsp;·&nbsp;
   <a href="#getting-started">Getting started</a> &nbsp;·&nbsp;
+  <a href="docs/ROM_HACKS.md">Renegade / ROM hacks</a> &nbsp;·&nbsp;
   <a href="#for-developers">For developers</a> &nbsp;·&nbsp;
   <a href="#community">Community</a>
 </p>

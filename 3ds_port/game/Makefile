@@ -395,7 +395,7 @@ endif
 # overlay's data sections are there for the overlay table. Never commit
 # programs built from the game (CONTRIBUTING.md).
 DEVKITPRO ?= /opt/devkitpro
-APP_OBJS := $(OUT)/app/platinum.o
+APP_OBJS := $(OUT)/app/platinum.o $(OUT)/app/rom_patches.o
 # Linked after the game's objects: see tools/game_overlays.py (render_table).
 OVERLAY_TABLE_O := $(OUT)/gen/overlay_table.o
 
@@ -442,6 +442,14 @@ $(OUT)/app/platinum.o: app/platinum.c app/platinum.h $(PORT_VERSION_H) | libnitr
 	@mkdir -p $(dir $@)
 	@echo "  APP CC platinum.c"
 	@$(CC) $(PORT_CFLAGS) $(SDK_INCLUDES) -I$(ROOT)/3ds_port/pak/include -I$(GAME)/include -include $(PORT_VERSION_H) -MMD -MP -c $< -o $@
+
+$(OUT)/app/rom_patches.o: app/rom_patches.c include/rom_patches.h $(CONSTANTS_STAMP) | libnitrosystem
+	@mkdir -p $(dir $@)
+	@echo "  APP CC rom_patches.c"
+	@$(CC) $(PORT_CFLAGS) $(SDK_INCLUDES) -I$(ROOT)/3ds_port/game/include \
+	    -I$(ROOT)/3ds_port/pak/include -I$(GAME)/include \
+	    -I$(CONSTANTS_DIR) -I$(CONSTANTS_DIR)/generated -DPOKEPLATINUM_GENERATED_ENUM \
+	    -MMD -MP -c $< -o $@
 
 $(OUT)/app/main_pc.o: app/main_pc.c app/platinum.h | libnitrosystem
 	@mkdir -p $(dir $@)
